@@ -1,5 +1,8 @@
 # AIAgent-CapslockBlinker
 
+https://github.com/user-attachments/assets/37c04102-b262-4e25-9223-805a69a18738
+
+
 This Windows 10 and 11 tray utility blinks your keyboard’s Caps Lock light while a connected AI agent works locally. When the last active turn finishes or is interrupted, the LED returns to its normal Caps Lock indication.
 
 ## Run it
@@ -25,15 +28,13 @@ The tray discovers installed or running clients at startup and checks again whil
 
 The app adds its own commands to the agent’s user-level hook settings and preserves existing settings. It saves a `.capslock-backup` next to a settings file before changing it. Launch the app again after moving the executable so it can update its hook paths. The connections use documented lifecycle hooks for [Claude Code](https://code.claude.com/docs/en/hooks), [Antigravity](https://antigravity.google/docs/hooks/), and [Grok Build](https://docs.grok.com/build/features/hooks).
 
+
+
+
+## Update & Uninstall
 When upgrading from CodexCapsLock, exit the old tray app and open the updated executable once. The new tray picks up the saved blink speed and migrates the existing Windows startup entry and its agent hooks.
 
 To remove the app, turn off **Start with Windows**, exit the tray, and run `./AIAgent-CapslockBlinker.exe --remove-hooks` before deleting the executable.
-
-## Activity detection
-
-The utility reads Codex turn status under `%USERPROFILE%\.codex`, or `CODEX_HOME` if set. The paginated history index and legacy session logs are opened read-only. The monitor checks writer locks when available and uses a 30-minute freshness window otherwise.
-
-Connected clients write small activity markers under `%LOCALAPPDATA%\CodexCapsLock\Activity`. Markers identify a session and its current turn using hashed IDs. A marker expires after 30 minutes without a signal, which clears the light if a client crashes before sending its completion event.
 
 ## Build from source
 
