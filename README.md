@@ -2,7 +2,7 @@
 
 CapsLock Blinker runs on Windows laptops, MacBooks, and Linux desktops. It blinks your keyboard’s Caps Lock light while a connected AI agent works locally. When the last active turn finishes or is interrupted, the app restores the light to its normal indication. Blinking uses direct LED control and leaves capitalization under your control.
 
-[Download the 44-second cross-platform trailer (MP4)](https://github.com/RmaNMetaverse/AIAgent-Capslock-Blinker/releases/download/v1.0.0/AIAgent-CapslockBlinker-Promo.mp4).
+[Download the 44-second cross-platform trailer with the agent terminal demo (MP4)](https://github.com/RmaNMetaverse/AIAgent-Capslock-Blinker/releases/download/v1.0.0/AIAgent-CapslockBlinker-Promo-Agent-Demo.mp4).
 
 ## Run it
 
