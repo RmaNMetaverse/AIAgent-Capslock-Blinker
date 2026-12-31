@@ -76,7 +76,7 @@ namespace AIAgentCapslockBlinker
 
         private static void RunMonitor(TurnMonitor monitor, AutomaticAgents agents, AgentIntegration[] integrations)
         {
-            using var commands = new BlockingCollection<string>();
+            var commands = new BlockingCollection<string>();
             var reader = new Thread(() =>
             {
                 try

@@ -7,7 +7,7 @@ namespace AIAgentCapslockBlinker
 {
     internal sealed class JavaScriptSerializer
     {
-        internal int MaxJsonLength { get; set; }
+        internal int MaxJsonLength { get; set; } = 2 * 1024 * 1024;
 
         internal string Serialize(object value) => JsonSerializer.Serialize(value);
         internal T Deserialize<T>(string value) where T : class => DeserializeObject(value) as T;

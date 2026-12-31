@@ -142,8 +142,3 @@ void capslock_led_restore(void)
     CFRelease(manager);
     manager = NULL;
 }
-
-void capslock_led_request_access(void)
-{
-    IOHIDRequestAccess(kIOHIDRequestTypeListenEvent);
-}

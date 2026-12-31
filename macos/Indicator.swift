@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import Foundation
 import ServiceManagement
 
@@ -174,7 +175,7 @@ final class Indicator: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func togglePause() { send("pause") }
     @objc private func testLight() { send("test") }
-    @objc private func requestAccess() { capslock_led_request_access() }
+    @objc private func requestAccess() { _ = CGRequestListenEventAccess() }
     @objc private func setSpeed(_ sender: NSMenuItem) { send("speed \(sender.tag)") }
 
     @objc private func customSpeed() {
