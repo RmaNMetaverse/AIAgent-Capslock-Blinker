@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 name=AIAgent-CapslockBlinker
-version=${1:-1.0.0}
+version=${1:-1.0.1}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected a version such as 1.0.0" >&2; exit 2; }
 case "$(uname -m)" in
     x86_64) arch=x64 ;;
@@ -36,12 +36,9 @@ if [[ "$platform" == macOS ]]; then
         sips -z "$double" "$double" assets/AIAgent-CapslockBlinker.png --out "$stage/AppIcon.iconset/icon_${size}x${size}@2x.png" > /dev/null
     done
     iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
-    xcrun clang -Wall -Wextra -Werror -mmacosx-version-min=15.0 -c macos/KeyboardLed.c -o "$stage/KeyboardLed.o"
     compiler_arch=$([[ "$arch" == x64 ]] && echo x86_64 || echo arm64)
     xcrun swiftc -swift-version 5 -O -target "$compiler_arch-apple-macosx15.0" \
-        -import-objc-header macos/KeyboardLed.h -framework AppKit -framework IOKit \
-        -framework ApplicationServices -framework ServiceManagement \
-        macos/Indicator.swift "$stage/KeyboardLed.o" -o "$bin/$name"
+        -framework AppKit -framework ServiceManagement macos/Indicator.swift -o "$bin/$name"
     install -m 755 "$stage/publish/capslock-worker" "$bin/capslock-worker"
     codesign --force --sign - "$bin/capslock-worker"
     codesign --force --sign - "$app"
@@ -50,6 +47,5 @@ if [[ "$platform" == macOS ]]; then
 else
     mkdir "$stage/$name"
     install -m 755 "$stage/publish/capslock-worker" "linux/$name" "$stage/$name"
-    install -m 644 linux/capslock_led.py linux/70-capslock-blinker.rules "$stage/$name"
     tar -czf "dist/$name-$platform-$arch.tar.gz" -C "$stage" "$name"
 fi

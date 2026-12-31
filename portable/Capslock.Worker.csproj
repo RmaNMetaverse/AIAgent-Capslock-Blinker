@@ -9,6 +9,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../src/*.cs" Exclude="../src/Program.cs;../src/KeyboardLed.cs;../src/BlinkSpeed.cs;../src/StartupEntry.cs" />
+    <Compile Include="../src/*.cs" Exclude="../src/Program.cs;../src/BlinkSpeed.cs;../src/StartupEntry.cs" />
   </ItemGroup>
 </Project>

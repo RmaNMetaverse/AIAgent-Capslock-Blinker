@@ -9,16 +9,6 @@ namespace AIAgentCapslockBlinker
         [STAThread]
         private static void Main(string[] args)
         {
-            if (args.Length == 1 && args[0] == "--keyboard")
-            {
-                try { VerifyKeyboard(); }
-                catch (Exception error)
-                {
-                    Console.Error.WriteLine(error.Message);
-                    Environment.ExitCode = 1;
-                }
-                return;
-            }
             if (args.Length >= 2 && args[0] == "--live")
             {
                 using (var monitor = new TurnMonitor(args[1], args.Length == 3 ? args[2] : null))
@@ -71,22 +61,6 @@ namespace AIAgentCapslockBlinker
             {
                 Directory.Delete(root, true);
             }
-        }
-
-        private static void VerifyKeyboard()
-        {
-            bool before = KeyboardLed.LogicalCapsLock;
-            using (var light = new KeyboardLed())
-            {
-                for (int count = 0; count < 2; count++)
-                {
-                    if (!light.TrySet(count == 0)) throw new Exception("Windows did not accept the Caps Lock LED request.");
-                    Thread.Sleep(100);
-                    if (KeyboardLed.LogicalCapsLock != before) throw new Exception("The Caps Lock typing state changed during the test.");
-                }
-            }
-            if (KeyboardLed.LogicalCapsLock != before) throw new Exception("The Caps Lock typing state changed during cleanup.");
-            Console.WriteLine("Windows accepted direct LED on/off commands without a Caps Lock typing state change.");
         }
 
         private static void ExpectCount(TurnMonitor monitor, int expected)

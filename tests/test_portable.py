@@ -109,21 +109,22 @@ def run_tests(worker, root):
         assert duplicate.returncode == 1 and "already running" in duplicate.stdout
         for index in range(4):
             hook(index, True)
-        monitor.wait(lambda s: s["active"] == 4 and s["light"] is True)
-        monitor.wait(lambda s: s["light"] is False)
+        monitor.wait(lambda s: s["active"] == 4 and s["pulse"])
+        monitor.wait(lambda s: s["active"] == 4 and not s["pulse"])
         hook(0, False, {"session_id": "claude", "prompt_id": "stale"})
-        monitor.wait(lambda s: s["active"] == 4 and s["light"] is True)
+        monitor.wait(lambda s: s["active"] == 4 and s["pulse"])
         monitor.send("pause")
-        monitor.wait(lambda s: s["paused"] and s["light"] is None)
+        monitor.wait(lambda s: s["paused"] and not s["pulse"])
         monitor.send("speed 500")
         monitor.wait(lambda s: s["cycle"] == 500)
         monitor.send("test")
-        monitor.wait(lambda s: s["testing"] and s["light"] is True)
+        monitor.wait(lambda s: s["testing"] and s["pulse"])
+        monitor.wait(lambda s: s["testing"] and not s["pulse"])
         monitor.send("pause")
         monitor.wait(lambda s: not s["paused"] and not s["testing"])
         for index in range(4):
             hook(index, False)
-        monitor.wait(lambda s: s["active"] == 0 and s["light"] is None)
+        monitor.wait(lambda s: s["active"] == 0 and not s["pulse"])
 
         rollout = sessions / "rollout-cli.jsonl"
         rollout.write_text('{"type":"event_msg","payload":{"type":"task_started"}}\n')
@@ -153,33 +154,7 @@ def run_tests(worker, root):
         assert group not in json.loads(path.read_text())
 
 
-def test_linux_brightness(root):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "linux"))
-    from capslock_led import CapsLockLed
-
-    device = root / "input0::capslock"
-    device.mkdir()
-    level = device / "brightness"
-    level.write_text("17\n")
-    (device / "max_brightness").write_text("255\n")
-    led = CapsLockLed(root)
-    assert led.set(True) and level.read_text() == "255\n"
-    assert led.set(False) and level.read_text() == "0\n"
-    led.restore()
-    assert level.read_text() == "17\n"
-    assert led.set(True)
-    level.write_text("2\n")
-    assert led.set(False)
-    led.restore()
-    assert level.read_text() == "2\n"
-    level.unlink()
-    assert not led.set(True)
-
-
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="capslock-tests-") as temporary:
-        root = Path(temporary)
-        run_tests(Path(sys.argv[1]).resolve(), root)
-        if sys.platform.startswith("linux"):
-            test_linux_brightness(root)
-    print("Packaged worker passed hook, discovery, monitoring, settings and LED fixture checks.")
+        run_tests(Path(sys.argv[1]).resolve(), Path(temporary))
+    print("Packaged worker passed hook, discovery, monitoring, settings and desktop indicator checks.")

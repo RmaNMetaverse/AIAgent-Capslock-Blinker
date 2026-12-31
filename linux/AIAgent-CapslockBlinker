@@ -8,9 +8,6 @@ import sys
 import threading
 from pathlib import Path
 
-from capslock_led import CapsLockLed
-
-
 NAME = "AIAgent-CapslockBlinker"
 APP_ID = "io.github.rmanmetaverse.capslockblinker"
 EXECUTABLE = Path(__file__).resolve()
@@ -53,10 +50,9 @@ class Indicator(Gtk.Application):
         self.exit_code = 0
         self.window = None
         self.process = None
-        self.led = CapsLockLed()
-        self.last_light = None
-        self.led_available = True
         self.updating = False
+        self.test_started = False
+        self.saw_pulse = False
 
     def do_activate(self):
         if self.window:
@@ -67,9 +63,12 @@ class Indicator(Gtk.Application):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=18)
         self.window.add(box)
         self.status = Gtk.Label(label="Starting monitor…", xalign=0, wrap=True)
-        self.led_status = Gtk.Label(xalign=0, wrap=True)
+        self.indicator = Gtk.Label()
+        row = Gtk.Box(spacing=8)
+        row.pack_start(self.indicator, False, False, 0)
+        row.pack_start(self.status, True, True, 0)
         self.agents = Gtk.Label(xalign=0)
-        for control in (self.status, self.led_status, self.agents):
+        for control in (row, self.agents):
             box.pack_start(control, False, False, 0)
 
         self.pause = Gtk.CheckButton(label="Pause blinking")
@@ -89,7 +88,7 @@ class Indicator(Gtk.Application):
         box.pack_start(self.startup, False, False, 0)
 
         buttons = Gtk.Box(spacing=8)
-        test = Gtk.Button(label="Test light")
+        test = Gtk.Button(label="Test indicator")
         test.connect("clicked", lambda _: self.send("test"))
         quit_button = Gtk.Button(label="Quit")
         quit_button.connect("clicked", lambda _: self.quit())
@@ -158,7 +157,7 @@ class Indicator(Gtk.Application):
             GLib.idle_add(self.worker_stopped)
 
     def worker_stopped(self):
-        self.led.restore()
+        self.show_pulse(False)
         self.status.set_text("Activity monitor stopped")
         if self.smoke:
             self.timeout()
@@ -167,6 +166,11 @@ class Indicator(Gtk.Application):
         self.exit_code = 1
         self.quit()
         return GLib.SOURCE_REMOVE
+
+    def show_pulse(self, pulse):
+        color = "#36c878" if pulse else "#788899"
+        self.indicator.set_markup(f'<span foreground="{color}" size="x-large">●</span>')
+        self.icon.set_from_icon_name("media-record" if pulse else "input-keyboard")
 
     def refresh(self, state):
         if "error" in state:
@@ -177,31 +181,27 @@ class Indicator(Gtk.Application):
         self.speed.set_value(state["cycle"] / 1000)
         self.updating = False
         self.agents.set_text("\n".join(["Codex · Automatic", *state["agents"]]))
-        light = state["light"]
-        if light != self.last_light:
-            if light is None:
-                self.led.restore()
-                self.led_available = True
-            else:
-                self.led_available = self.led.set(light)
-            self.last_light = light
         active = state["active"]
         status = (
-            "Testing Caps Lock light" if state["testing"] else
+            "Testing activity indicator" if state["testing"] else
             "Blinking paused" if state["paused"] else
             f"{active} active AI turn" + ("" if active == 1 else "s") if active else
             "Codex history unavailable" if state["unavailable"] else
             "No active turns" if state["ready"] else "Starting monitor…"
         )
         self.status.set_text(status)
-        self.led_status.set_text("" if self.led_available else "Direct Caps Lock LED unavailable")
-        self.icon.set_from_icon_name("media-record" if light is not None else "input-keyboard")
+        self.show_pulse(state["pulse"])
         self.icon.set_tooltip_text(f"{NAME} · {status}")
         if self.smoke and state["ready"]:
-            self.quit()
+            if not self.test_started:
+                self.test_started = True
+                self.send("test")
+            elif state["testing"] and state["pulse"]:
+                self.saw_pulse = True
+            elif self.saw_pulse and state["testing"] and not state["pulse"]:
+                self.quit()
 
     def do_shutdown(self):
-        self.led.restore()
         if self.process:
             self.send("quit")
             try:

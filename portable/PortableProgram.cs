@@ -97,7 +97,8 @@ namespace AIAgentCapslockBlinker
             long testUntil = 0;
             long nextToggle = 0;
             bool paused = false;
-            bool? light = null;
+            bool pulse = false;
+            bool wasBlinking = false;
             string previous = null;
             while (!commands.IsCompleted)
             {
@@ -127,16 +128,17 @@ namespace AIAgentCapslockBlinker
                 int active = monitor.ActiveCount;
                 bool testing = now < testUntil;
                 bool blinking = testing || (!paused && active > 0);
-                if (!blinking) light = null;
-                else if (!light.HasValue || now >= nextToggle)
+                if (!blinking) pulse = false;
+                else if (!wasBlinking || now >= nextToggle)
                 {
-                    light = !(light ?? false);
+                    pulse = !pulse;
                     nextToggle = now + cycle / 2;
                 }
+                wasBlinking = blinking;
                 var states = agents.States;
                 string snapshot = JsonSerializer.Serialize(new
                 {
-                    active, paused, testing, cycle, light,
+                    active, paused, testing, cycle, pulse,
                     ready = monitor.Ready, unavailable = monitor.Unavailable,
                     agents = integrations.Select((integration, index) => integration.Label + " · " + Label(states[index]))
                 });

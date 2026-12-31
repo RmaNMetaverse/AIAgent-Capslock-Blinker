@@ -12,7 +12,5 @@
     <key>CFBundleVersion</key><string>1.0.0</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>LSUIElement</key><true/>
-    <key>NSInputMonitoringUsageDescription</key>
-    <string>CapsLock Blinker uses keyboard HID access to change the Caps Lock light.</string>
 </dict>
 </plist>

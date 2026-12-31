@@ -1,5 +1,4 @@
 import AppKit
-import CoreGraphics
 import Foundation
 import ServiceManagement
 
@@ -8,7 +7,7 @@ struct Snapshot: Decodable {
     let paused: Bool
     let testing: Bool
     let cycle: Int
-    let light: Bool?
+    let pulse: Bool
     let ready: Bool
     let unavailable: Bool
     let agents: [String]
@@ -22,15 +21,15 @@ final class Indicator: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let output = Pipe()
     private var statusItem: NSStatusItem?
     private let status = NSMenuItem(title: "Starting monitor…", action: nil, keyEquivalent: "")
-    private let warning = NSMenuItem(title: "Direct Caps Lock LED unavailable", action: nil, keyEquivalent: "")
     private let connections = NSMenu()
     private let speeds = NSMenu()
     private let pause = NSMenuItem(title: "Pause blinking", action: #selector(togglePause), keyEquivalent: "")
     private let startup = NSMenuItem(title: "Start at login", action: #selector(toggleStartup), keyEquivalent: "")
     private var cycle = 1000
-    private var lastLight: Bool?
     private var closing = false
-    private var receivedReady = false
+    private var testStarted = false
+    private var sawPulse = false
+    private var passedSmokeTest = false
     private var signalSources: [DispatchSourceSignal] = []
     private var workerError: String?
 
@@ -38,8 +37,6 @@ final class Indicator: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.addItem(status)
-        menu.addItem(warning)
-        warning.isHidden = true
         menu.addItem(.separator())
         pause.target = self
         menu.addItem(pause)
@@ -58,8 +55,7 @@ final class Indicator: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let agents = NSMenuItem(title: "Agent connections", action: nil, keyEquivalent: "")
         agents.submenu = connections
         menu.addItem(agents)
-        menu.addItem(withTitle: "Test light", action: #selector(testLight), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Allow keyboard light access", action: #selector(requestAccess), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Test indicator", action: #selector(testIndicator), keyEquivalent: "").target = self
         startup.target = self
         menu.addItem(startup)
         menu.addItem(.separator())
@@ -124,21 +120,8 @@ final class Indicator: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func refresh(_ state: Snapshot) {
         guard !closing else { return }
-        if state.light != lastLight {
-            if let light = state.light {
-                if #available(macOS 26, *) {
-                    warning.isHidden = capslock_led_set(light, true)
-                } else {
-                    warning.isHidden = capslock_led_set(light, false)
-                }
-            } else {
-                capslock_led_restore()
-                warning.isHidden = true
-            }
-            lastLight = state.light
-        }
         let message: String
-        if state.testing { message = "Testing Caps Lock light" }
+        if state.testing { message = "Testing activity indicator" }
         else if state.paused { message = "Blinking paused" }
         else if state.active == 1 { message = "1 active AI turn" }
         else if state.active > 1 { message = "\(state.active) active AI turns" }
@@ -146,8 +129,7 @@ final class Indicator: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else { message = state.ready ? "No active turns" : "Starting monitor…" }
         status.title = message
         statusItem?.button?.toolTip = message
-        statusItem?.button?.image = NSImage(systemSymbolName: state.light == nil ? "capslock" : "capslock.fill",
-                                          accessibilityDescription: product)
+        showPulse(state.pulse)
         pause.state = state.paused ? .on : .off
         cycle = state.cycle
         let labels = ["Codex · Automatic"] + state.agents
@@ -156,13 +138,25 @@ final class Indicator: NSObject, NSApplicationDelegate, NSMenuDelegate {
             for label in labels { connections.addItem(withTitle: label, action: nil, keyEquivalent: "") }
         }
         if smoke && state.ready {
-            receivedReady = true
-            NSApp.terminate(nil)
+            if !testStarted {
+                testStarted = true
+                send("test")
+            } else if state.testing && state.pulse {
+                sawPulse = true
+            } else if sawPulse && state.testing && !state.pulse {
+                passedSmokeTest = true
+                NSApp.terminate(nil)
+            }
         }
     }
 
+    private func showPulse(_ pulse: Bool) {
+        statusItem?.button?.image = NSImage(systemSymbolName: pulse ? "capslock.fill" : "capslock",
+                                          accessibilityDescription: product)
+    }
+
     private func workerStopped() {
-        capslock_led_restore()
+        showPulse(false)
         if !closing { status.title = workerError ?? "Activity monitor stopped" }
         if smoke && !closing { NSApp.terminate(nil) }
     }
@@ -174,8 +168,7 @@ final class Indicator: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func togglePause() { send("pause") }
-    @objc private func testLight() { send("test") }
-    @objc private func requestAccess() { _ = CGRequestListenEventAccess() }
+    @objc private func testIndicator() { send("test") }
     @objc private func setSpeed(_ sender: NSMenuItem) { send("speed \(sender.tag)") }
 
     @objc private func customSpeed() {
@@ -230,10 +223,9 @@ final class Indicator: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         closing = true
-        capslock_led_restore()
         send("quit")
         try? input.fileHandleForWriting.close()
-        if smoke && !receivedReady { exit(1) }
+        if smoke && !passedSmokeTest { exit(1) }
     }
 }
 

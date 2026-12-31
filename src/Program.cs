@@ -64,7 +64,6 @@ namespace AIAgentCapslockBlinker
     {
         private readonly TurnMonitor monitor;
         private readonly AutomaticAgents automaticAgents;
-        private readonly KeyboardLed keyboardLed = new KeyboardLed();
         private readonly AgentIntegration[] integrations;
         private readonly string executable;
         private readonly Timer timer;
@@ -78,13 +77,11 @@ namespace AIAgentCapslockBlinker
         private readonly Icon warningIcon = LoadIcon("TrayWarning.ico");
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private bool blinking;
-        private bool lightOn;
-        private bool lightUnavailable;
+        private bool pulseOn;
         private bool exitRequested;
         private int blinkCycle = BlinkSpeed.Read();
         private long testUntil;
         private long nextToggle;
-        private long nextKeyboardProbe;
 
         internal IndicatorTray(string sessions, string home, string executable)
         {
@@ -105,7 +102,7 @@ namespace AIAgentCapslockBlinker
             menu.Opening += delegate { UpdateStartupItem(); };
             menu.Items.AddRange(new ToolStripItem[] {
                 status, new ToolStripSeparator(), pause, BuildSpeedMenu(), BuildAgentsMenu(),
-                new ToolStripMenuItem("Test light", null, delegate {
+                new ToolStripMenuItem("Test indicator", null, delegate {
                     testUntil = clock.ElapsedMilliseconds + Math.Max(5000, 2 * blinkCycle);
                     Tick();
                 }), startup, new ToolStripSeparator(),
@@ -129,21 +126,13 @@ namespace AIAgentCapslockBlinker
             if (shouldBlink != blinking)
             {
                 blinking = shouldBlink;
-                lightOn = false;
-                lightUnavailable = false;
+                pulseOn = false;
                 nextToggle = now;
-                nextKeyboardProbe = now;
-                if (!blinking) keyboardLed.Restore();
             }
 
             if (blinking && now >= nextToggle)
             {
-                lightOn = !lightOn;
-                if (now >= nextKeyboardProbe)
-                {
-                    lightUnavailable = !keyboardLed.TrySet(lightOn);
-                    if (lightUnavailable) nextKeyboardProbe = now + 2000;
-                }
+                pulseOn = !pulseOn;
                 nextToggle = now + blinkCycle / 2;
             }
             if (exitRequested)
@@ -153,8 +142,7 @@ namespace AIAgentCapslockBlinker
             }
 
             string message;
-            if (lightUnavailable) message = "Direct Caps Lock LED unavailable";
-            else if (testing) message = "Testing Caps Lock light";
+            if (testing) message = "Testing activity indicator";
             else if (pause.Checked) message = "Blinking paused";
             else if (active > 0) message = active == 1 ? "1 active AI turn" : active + " active AI turns";
             else if (monitor.Unavailable) message = "Codex history unavailable";
@@ -165,7 +153,7 @@ namespace AIAgentCapslockBlinker
                 status.Text = message;
                 tray.Text = AppIdentity.Name + " · " + message;
             }
-            Icon icon = lightUnavailable || monitor.Unavailable ? warningIcon : blinking ? activeIcon : idleIcon;
+            Icon icon = monitor.Unavailable && !blinking ? warningIcon : pulseOn ? activeIcon : idleIcon;
             if (tray.Icon != icon) tray.Icon = icon;
         }
 
@@ -271,7 +259,6 @@ namespace AIAgentCapslockBlinker
             if (disposing)
             {
                 timer.Dispose();
-                keyboardLed.Dispose();
                 tray.Dispose();
                 idleIcon.Dispose();
                 activeIcon.Dispose();

@@ -1,1 +1,0 @@
-ACTION=="add", SUBSYSTEM=="leds", KERNEL=="*:capslock", TEST=="brightness", RUN+="/usr/bin/chgrp capslock-led /sys%p/brightness", RUN+="/usr/bin/chmod g+w /sys%p/brightness"
