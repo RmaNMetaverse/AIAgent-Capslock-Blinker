@@ -1,21 +1,20 @@
 # AIAgent-CapslockBlinker
 
-https://github.com/user-attachments/assets/37c04102-b262-4e25-9223-805a69a18738
+CapsLock Blinker runs on Windows laptops, MacBooks, and Linux desktops. It blinks your keyboard’s Caps Lock light while a connected AI agent works locally. When the last active turn finishes or is interrupted, the app restores the light to its normal indication. Blinking uses direct LED control and leaves capitalization under your control.
 
-
-This desktop utility blinks your keyboard’s Caps Lock light while a connected AI agent works locally. When the last active turn finishes or is interrupted, the app restores the light to its normal indication. Blinking uses direct LED control and leaves capitalization under your control.
+[Download the 44-second cross-platform trailer (MP4)](https://github.com/RmaNMetaverse/AIAgent-Capslock-Blinker/releases/download/v1.0.0/AIAgent-CapslockBlinker-Promo.mp4).
 
 ## Run it
 
-[Download the build for your system from GitHub Releases](https://github.com/RmaNMetaverse/AIAgent-Capslock-Blinker/releases).
+[View the latest release on GitHub](https://github.com/RmaNMetaverse/AIAgent-Capslock-Blinker/releases/latest).
 
 | Platform | Download |
 | --- | --- |
-| Windows 10 or 11 | `AIAgent-CapslockBlinker.exe` |
-| macOS 15 or later, Apple silicon | `AIAgent-CapslockBlinker-macOS-arm64.zip` |
-| macOS 15 or later, Intel | `AIAgent-CapslockBlinker-macOS-x64.zip` |
-| Linux desktop, x86-64 | `AIAgent-CapslockBlinker-Linux-x64.tar.gz` |
-| Linux desktop, ARM64 | `AIAgent-CapslockBlinker-Linux-arm64.tar.gz` |
+| Windows 10 or 11 | [Windows executable](https://github.com/RmaNMetaverse/AIAgent-Capslock-Blinker/releases/latest/download/AIAgent-CapslockBlinker.exe) |
+| macOS 15 or later, Apple silicon | [macOS Apple silicon ZIP](https://github.com/RmaNMetaverse/AIAgent-Capslock-Blinker/releases/latest/download/AIAgent-CapslockBlinker-macOS-arm64.zip) |
+| macOS 15 or later, Intel | [macOS Intel ZIP](https://github.com/RmaNMetaverse/AIAgent-Capslock-Blinker/releases/latest/download/AIAgent-CapslockBlinker-macOS-x64.zip) |
+| Linux desktop, x86-64 | [Linux x64 archive](https://github.com/RmaNMetaverse/AIAgent-Capslock-Blinker/releases/latest/download/AIAgent-CapslockBlinker-Linux-x64.tar.gz) |
+| Linux desktop, ARM64 | [Linux ARM64 archive](https://github.com/RmaNMetaverse/AIAgent-Capslock-Blinker/releases/latest/download/AIAgent-CapslockBlinker-Linux-arm64.tar.gz) |
 
 ### Windows
 
