@@ -1,0 +1,225 @@
+#!/usr/bin/python3
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+from capslock_led import CapsLockLed
+
+
+NAME = "AIAgent-CapslockBlinker"
+APP_ID = "io.github.rmanmetaverse.capslockblinker"
+EXECUTABLE = Path(__file__).resolve()
+WORKER = EXECUTABLE.parent / "capslock-worker"
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+if not CONFIG.is_absolute():
+    CONFIG = Path.home() / ".config"
+AUTOSTART = CONFIG / "autostart" / f"{APP_ID}.desktop"
+
+if sys.argv[1:] == ["--remove-hooks"]:
+    sys.exit(subprocess.call([WORKER, "--remove-hooks"]))
+
+try:
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gio, GLib, Gtk
+except (ImportError, ValueError):
+    sys.exit("Install the system GTK 3 and Python GObject packages (python3-gi and gir1.2-gtk-3.0 on Ubuntu).")
+
+
+def start_at_login(enabled):
+    if not enabled:
+        AUTOSTART.unlink(missing_ok=True)
+        return
+    path = str(EXECUTABLE)
+    if any(character in path for character in "\n\r"):
+        raise ValueError("Move the app to a path without line breaks to enable startup.")
+    argument = '"' + "".join("\\" + c if c in '\\"$`' else c for c in path) + '"'
+    argument = argument.replace("\\", "\\\\").replace("%", "%%")
+    AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
+    temporary = AUTOSTART.with_suffix(".tmp")
+    temporary.write_text(f"[Desktop Entry]\nType=Application\nName={NAME}\nExec={argument}\n", encoding="utf-8")
+    temporary.replace(AUTOSTART)
+
+
+class Indicator(Gtk.Application):
+    def __init__(self, smoke=False):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.NON_UNIQUE if smoke else Gio.ApplicationFlags.FLAGS_NONE)
+        self.smoke = smoke
+        self.exit_code = 0
+        self.window = None
+        self.process = None
+        self.led = CapsLockLed()
+        self.last_light = None
+        self.led_available = True
+        self.updating = False
+
+    def do_activate(self):
+        if self.window:
+            self.window.present()
+            return
+        self.window = Gtk.ApplicationWindow(application=self, title=NAME, default_width=360)
+        self.window.connect("delete-event", self.close_window)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=18)
+        self.window.add(box)
+        self.status = Gtk.Label(label="Starting monitor…", xalign=0, wrap=True)
+        self.led_status = Gtk.Label(xalign=0, wrap=True)
+        self.agents = Gtk.Label(xalign=0)
+        for control in (self.status, self.led_status, self.agents):
+            box.pack_start(control, False, False, 0)
+
+        self.pause = Gtk.CheckButton(label="Pause blinking")
+        self.pause.connect("toggled", lambda _: self.send("pause"))
+        box.pack_start(self.pause, False, False, 0)
+
+        settings = Gtk.Box(spacing=12)
+        settings.pack_start(Gtk.Label(label="Seconds per blink"), False, False, 0)
+        self.speed = Gtk.SpinButton.new_with_range(0.5, 10, 0.1)
+        self.speed.set_value(1)
+        self.speed.connect("value-changed", lambda field: self.send(f"speed {round(field.get_value() * 1000)}"))
+        settings.pack_start(self.speed, False, False, 0)
+        box.pack_start(settings, False, False, 0)
+
+        self.startup = Gtk.CheckButton(label="Start at login", active=AUTOSTART.exists())
+        self.startup.connect("toggled", self.change_startup)
+        box.pack_start(self.startup, False, False, 0)
+
+        buttons = Gtk.Box(spacing=8)
+        test = Gtk.Button(label="Test light")
+        test.connect("clicked", lambda _: self.send("test"))
+        quit_button = Gtk.Button(label="Quit")
+        quit_button.connect("clicked", lambda _: self.quit())
+        buttons.pack_start(test, False, False, 0)
+        buttons.pack_end(quit_button, False, False, 0)
+        box.pack_start(buttons, False, False, 0)
+
+        self.icon = Gtk.StatusIcon.new_from_icon_name("input-keyboard")
+        self.icon.set_tooltip_text(NAME)
+        self.icon.connect("activate", lambda _: self.window.present())
+        self.icon.connect("popup-menu", self.popup)
+        self.window.show_all()
+
+        try:
+            self.process = subprocess.Popen([WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        except OSError as error:
+            self.status.set_text(str(error))
+            return
+        threading.Thread(target=self.read_worker, daemon=True).start()
+        if self.smoke:
+            GLib.timeout_add_seconds(10, self.timeout)
+
+    def popup(self, icon, button, time):
+        menu = Gtk.Menu()
+        for title, action in (("Open CapsLock", self.window.present), ("Quit", self.quit)):
+            item = Gtk.MenuItem(label=title)
+            item.connect("activate", lambda _, callback=action: callback())
+            menu.append(item)
+        menu.show_all()
+        menu.popup(None, None, Gtk.StatusIcon.position_menu, icon, button, time)
+
+    def close_window(self, *_):
+        if self.icon.is_embedded():
+            self.window.hide()
+        else:
+            self.quit()
+        return True
+
+    def change_startup(self, control):
+        if self.updating:
+            return
+        try:
+            start_at_login(control.get_active())
+        except (OSError, ValueError) as error:
+            dialog = Gtk.MessageDialog(transient_for=self.window, modal=True, buttons=Gtk.ButtonsType.CLOSE,
+                                       text="Could not change login startup", secondary_text=str(error))
+            dialog.run()
+            dialog.destroy()
+            self.updating = True
+            control.set_active(AUTOSTART.exists())
+            self.updating = False
+
+    def send(self, command):
+        if not self.updating and self.process and self.process.poll() is None:
+            try:
+                self.process.stdin.write(command + "\n")
+                self.process.stdin.flush()
+            except OSError:
+                pass
+
+    def read_worker(self):
+        try:
+            for line in self.process.stdout:
+                GLib.idle_add(self.refresh, json.loads(line))
+        finally:
+            GLib.idle_add(self.worker_stopped)
+
+    def worker_stopped(self):
+        self.led.restore()
+        self.status.set_text("Activity monitor stopped")
+        if self.smoke:
+            self.timeout()
+
+    def timeout(self):
+        self.exit_code = 1
+        self.quit()
+        return GLib.SOURCE_REMOVE
+
+    def refresh(self, state):
+        if "error" in state:
+            self.status.set_text(state["error"])
+            return
+        self.updating = True
+        self.pause.set_active(state["paused"])
+        self.speed.set_value(state["cycle"] / 1000)
+        self.updating = False
+        self.agents.set_text("\n".join(["Codex · Automatic", *state["agents"]]))
+        light = state["light"]
+        if light != self.last_light:
+            if light is None:
+                self.led.restore()
+                self.led_available = True
+            else:
+                self.led_available = self.led.set(light)
+            self.last_light = light
+        active = state["active"]
+        status = (
+            "Testing Caps Lock light" if state["testing"] else
+            "Blinking paused" if state["paused"] else
+            f"{active} active AI turn" + ("" if active == 1 else "s") if active else
+            "Codex history unavailable" if state["unavailable"] else
+            "No active turns" if state["ready"] else "Starting monitor…"
+        )
+        self.status.set_text(status)
+        self.led_status.set_text("" if self.led_available else "Direct Caps Lock LED unavailable")
+        self.icon.set_from_icon_name("media-record" if light is not None else "input-keyboard")
+        self.icon.set_tooltip_text(f"{NAME} · {status}")
+        if self.smoke and state["ready"]:
+            self.quit()
+
+    def do_shutdown(self):
+        self.led.restore()
+        if self.process:
+            self.send("quit")
+            try:
+                self.process.stdin.close()
+            except OSError:
+                pass
+            try:
+                self.process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self.process.terminate()
+                self.process.wait()
+        Gtk.Application.do_shutdown(self)
+
+
+if not Gtk.init_check()[0]:
+    sys.exit("CapsLock needs a graphical desktop session.")
+app = Indicator(smoke=sys.argv[1:] == ["--smoke-test"])
+for signum in (signal.SIGTERM, signal.SIGINT):
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signum, app.quit)
+result = app.run([sys.argv[0]])
+sys.exit(app.exit_code or result)

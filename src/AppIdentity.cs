@@ -3,7 +3,7 @@ using System.Reflection;
 
 [assembly: AssemblyTitle(AIAgentCapslockBlinker.AppIdentity.Name)]
 [assembly: AssemblyProduct(AIAgentCapslockBlinker.AppIdentity.Name)]
-[assembly: AssemblyDescription("Windows Caps Lock activity indicator for local AI agents")]
+[assembly: AssemblyDescription("Caps Lock activity indicator for local AI agents")]
 
 namespace AIAgentCapslockBlinker
 {

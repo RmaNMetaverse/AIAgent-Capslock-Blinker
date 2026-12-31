@@ -1,0 +1,126 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows build and tests
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Build executable and run regression tests
+        shell: powershell
+        run: ./scripts/test-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows
+          path: obj/AIAgent-CapslockBlinker.exe
+          if-no-files-found: error
+
+  unix:
+    name: ${{ matrix.asset }} build and tests
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            asset: macOS-arm64
+          - runner: macos-15-intel
+            asset: macOS-x64
+          - runner: ubuntu-24.04
+            asset: Linux-x64
+          - runner: ubuntu-24.04-arm
+            asset: Linux-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Linux desktop test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gir1.2-gtk-3.0 python3-gi libsqlite3-0 xvfb xauth dbus-x11
+      - name: Build native package
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            bash scripts/build-unix.sh "${GITHUB_REF_NAME#v}"
+          else
+            bash scripts/build-unix.sh
+          fi
+      - name: Test packaged macOS application
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          stage=$(mktemp -d)
+          ditto -x -k "dist/AIAgent-CapslockBlinker-${{ matrix.asset }}.zip" "$stage"
+          app="$stage/AIAgent-CapslockBlinker.app"
+          codesign --verify --deep --strict "$app"
+          python3 tests/test_portable.py "$app/Contents/MacOS/capslock-worker"
+          mkdir "$stage/smoke-home"
+          HOME="$stage/smoke-home" CODEX_HOME="$stage/smoke-home/.codex" \
+            "$app/Contents/MacOS/AIAgent-CapslockBlinker" --smoke-test
+      - name: Test packaged Linux application
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          stage=$(mktemp -d)
+          tar -xzf "dist/AIAgent-CapslockBlinker-${{ matrix.asset }}.tar.gz" -C "$stage"
+          app="$stage/AIAgent-CapslockBlinker"
+          python3 tests/test_portable.py "$app/capslock-worker"
+          mkdir "$stage/smoke-home"
+          HOME="$stage/smoke-home" XDG_STATE_HOME="$stage/smoke-home/state" CODEX_HOME="$stage/smoke-home/.codex" \
+            xvfb-run -a dbus-run-session -- "$app/AIAgent-CapslockBlinker" --smoke-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/AIAgent-CapslockBlinker-${{ matrix.asset }}.*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, unix]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the tested packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: dist
+        run: |
+          packages=(
+            AIAgent-CapslockBlinker.exe
+            AIAgent-CapslockBlinker-macOS-arm64.zip
+            AIAgent-CapslockBlinker-macOS-x64.zip
+            AIAgent-CapslockBlinker-Linux-x64.tar.gz
+            AIAgent-CapslockBlinker-Linux-arm64.tar.gz
+          )
+          sha256sum "${packages[@]}" > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" "${packages[@]}" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "CapsLock Blinker $GITHUB_REF_NAME" \
+            --notes "Windows, macOS (Apple silicon and Intel) and Linux (x64 and ARM64). All packages passed native CI checks. See the README for installing each build and enabling hardware LED access."

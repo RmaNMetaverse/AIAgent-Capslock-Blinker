@@ -3,7 +3,9 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+#if !PORTABLE
 using System.Web.Script.Serialization;
+#endif
 
 namespace AIAgentCapslockBlinker
 {
@@ -167,6 +169,14 @@ namespace AIAgentCapslockBlinker
         {
             string arguments = AgentActivity.HookArgument + " " + provider + " " + action;
             var handler = new Dictionary<string, object> { { "type", "command" } };
+#if PORTABLE
+            handler["command"] = "'" + executable.Replace("'", "'\\''") + "' " + arguments;
+            if (provider == "claude")
+            {
+                handler["shell"] = "bash";
+                if (action == "refresh") handler["async"] = true;
+            }
+#else
             if (provider == "claude")
             {
                 handler["command"] = PowerShellCommand(executable, arguments);
@@ -184,6 +194,7 @@ namespace AIAgentCapslockBlinker
                 else handler["command"] = PowerShellCommand(executable, arguments);
             }
             else handler["command"] = PowerShellCommand(executable, arguments);
+#endif
             handler["timeout"] = name == "SessionEnd" && provider == "grok-cli" ? 2 : 5;
             return handler;
         }

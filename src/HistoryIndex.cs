@@ -8,6 +8,21 @@ namespace AIAgentCapslockBlinker
 {
     internal static class HistoryIndex
     {
+#if PORTABLE
+        private const string SqliteLibrary = "platform-sqlite";
+
+        static HistoryIndex()
+        {
+            NativeLibrary.SetDllImportResolver(typeof(HistoryIndex).Assembly, (name, assembly, searchPath) =>
+            {
+                if (name != SqliteLibrary) return IntPtr.Zero;
+                string library = OperatingSystem.IsMacOS() ? "/usr/lib/libsqlite3.dylib" : "libsqlite3.so.0";
+                return NativeLibrary.Load(library, assembly, searchPath);
+            });
+        }
+#else
+        private const string SqliteLibrary = "winsqlite3.dll";
+#endif
         private const int ReadOnly = 1;
         private const int Row = 100;
         private const int Done = 101;
@@ -58,6 +73,18 @@ namespace AIAgentCapslockBlinker
 
         internal static bool? HasWriter(string locks, string thread)
         {
+#if PORTABLE
+            const int LockSharedNonBlocking = 1 | 4;
+            string path = Path.Combine(locks, thread + ".lock");
+            int descriptor = Open(path, 0);
+            if (descriptor < 0) return null;
+            try
+            {
+                if (Flock(descriptor, LockSharedNonBlocking) == 0) return false;
+                return Marshal.GetLastPInvokeError() == (OperatingSystem.IsMacOS() ? 35 : 11) ? true : null;
+            }
+            finally { Close(descriptor); }
+#else
             try
             {
                 using (var file = new FileStream(Path.Combine(locks, thread + ".lock"), FileMode.Open,
@@ -74,29 +101,41 @@ namespace AIAgentCapslockBlinker
                 return code == 32 || code == 33 ? true : (bool?)null;
             }
             catch (UnauthorizedAccessException) { return null; }
+#endif
         }
+
+#if PORTABLE
+        [DllImport("libc", EntryPoint = "open", SetLastError = true)]
+        private static extern int Open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
+
+        [DllImport("libc", EntryPoint = "flock", SetLastError = true)]
+        private static extern int Flock(int descriptor, int operation);
+
+        [DllImport("libc", EntryPoint = "close")]
+        private static extern int Close(int descriptor);
+#endif
 
         private static byte[] Utf8(string value) { return Encoding.UTF8.GetBytes(value + '\0'); }
 
-        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport(SqliteLibrary, CallingConvention = CallingConvention.Cdecl)]
         private static extern int sqlite3_open_v2(byte[] name, out IntPtr db, int flags, IntPtr vfs);
 
-        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport(SqliteLibrary, CallingConvention = CallingConvention.Cdecl)]
         private static extern int sqlite3_prepare_v2(IntPtr db, byte[] sql, int length, out IntPtr statement, IntPtr tail);
 
-        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport(SqliteLibrary, CallingConvention = CallingConvention.Cdecl)]
         private static extern int sqlite3_step(IntPtr statement);
 
-        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport(SqliteLibrary, CallingConvention = CallingConvention.Cdecl)]
         private static extern IntPtr sqlite3_column_text(IntPtr statement, int column);
 
-        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport(SqliteLibrary, CallingConvention = CallingConvention.Cdecl)]
         private static extern long sqlite3_column_int64(IntPtr statement, int column);
 
-        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport(SqliteLibrary, CallingConvention = CallingConvention.Cdecl)]
         private static extern int sqlite3_finalize(IntPtr statement);
 
-        [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
+        [DllImport(SqliteLibrary, CallingConvention = CallingConvention.Cdecl)]
         private static extern int sqlite3_close(IntPtr db);
     }
 }

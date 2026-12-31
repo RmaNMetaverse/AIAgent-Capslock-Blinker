@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading;
+#if !PORTABLE
 using System.Web.Script.Serialization;
+#endif
 
 namespace AIAgentCapslockBlinker
 {

@@ -9,6 +9,7 @@ namespace AIAgentCapslockBlinker
     internal sealed class AgentDiscovery
     {
         private readonly string home;
+#if !PORTABLE
         private readonly string local;
         private readonly string roaming;
         private readonly string programFiles;
@@ -22,6 +23,9 @@ namespace AIAgentCapslockBlinker
             this.programFiles = programFiles;
             this.programFilesX86 = programFilesX86;
         }
+#else
+        internal AgentDiscovery(string home) { this.home = home; }
+#endif
 
         internal HashSet<string> FindInstalled()
         {
@@ -38,11 +42,54 @@ namespace AIAgentCapslockBlinker
 
             var searchPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             searchPaths.UnionWith(SearchDirectories(Environment.GetEnvironmentVariable("PATH")));
+#if !PORTABLE
             searchPaths.UnionWith(SearchDirectories(ReadPath(EnvironmentVariableTarget.User)));
             searchPaths.UnionWith(SearchDirectories(ReadPath(EnvironmentVariableTarget.Machine)));
+#endif
             return FindInstalled(running, searchPaths);
         }
 
+#if PORTABLE
+        internal HashSet<string> FindInstalled(ISet<string> running, IEnumerable<string> searchPaths)
+        {
+            var paths = new HashSet<string>(searchPaths, StringComparer.Ordinal);
+            paths.UnionWith(new[] {
+                "/usr/local/bin", "/usr/bin", "/opt/homebrew/bin",
+                Path.Combine(home, ".local", "bin"), Path.Combine(home, ".npm-global", "bin")
+            });
+            string grokHome = Environment.GetEnvironmentVariable("GROK_HOME");
+            paths.Add(Path.Combine(String.IsNullOrWhiteSpace(grokHome) ? Path.Combine(home, ".grok") : grokHome, "bin"));
+            paths.Add(Path.Combine(home, ".gemini", "antigravity-ide", "bin"));
+
+            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (running.Contains("claude") || HasCommand(paths, "claude") || HasMacApp("Claude"))
+                found.Add("claude");
+            if (running.Contains("agy") || running.Contains("antigravity") || running.Contains("antigravity-ide") ||
+                HasCommand(paths, "agy") || HasCommand(paths, "antigravity") ||
+                HasMacApp("Antigravity") || HasMacApp("Antigravity IDE") ||
+                Directory.Exists(Path.Combine(home, ".gemini", "antigravity-ide")))
+                found.Add("antigravity");
+            if (running.Contains("grok") || HasCommand(paths, "grok")) found.Add("grok-cli");
+            if (running.Contains("Grok Build") || running.Contains("GrokBuild") ||
+                HasCommand(paths, "grok-build") || HasMacApp("Grok Build"))
+                found.Add("grok-desktop");
+            return found;
+        }
+
+        private bool HasMacApp(string name)
+        {
+            return OperatingSystem.IsMacOS() &&
+                (Directory.Exists(Path.Combine("/Applications", name + ".app")) ||
+                 Directory.Exists(Path.Combine(home, "Applications", name + ".app")));
+        }
+
+        private static bool HasCommand(IEnumerable<string> paths, string command)
+        {
+            foreach (string path in paths)
+                if (File.Exists(Path.Combine(path, command))) return true;
+            return false;
+        }
+#else
         internal HashSet<string> FindInstalled(ISet<string> running, IEnumerable<string> searchPaths)
         {
             var paths = new HashSet<string>(searchPaths, StringComparer.OrdinalIgnoreCase);
@@ -107,6 +154,7 @@ namespace AIAgentCapslockBlinker
             }
             return false;
         }
+#endif
 
         private static IEnumerable<string> SearchDirectories(string searchPath)
         {

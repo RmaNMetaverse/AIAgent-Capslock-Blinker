@@ -4,7 +4,9 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+#if !PORTABLE
 using System.Web.Script.Serialization;
+#endif
 
 namespace AIAgentCapslockBlinker
 {
@@ -19,10 +21,14 @@ namespace AIAgentCapslockBlinker
         {
             get
             {
+#if PORTABLE
+                return Path.Combine(PortableProgram.StateDirectory, "Activity");
+#else
                 string local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
                 if (String.IsNullOrWhiteSpace(local)) local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 // Legacy hook processes and the renamed tray can still share markers during the upgrade.
                 return Path.Combine(local, AppIdentity.PreviousName, "Activity");
+#endif
             }
         }
 
@@ -96,7 +102,12 @@ namespace AIAgentCapslockBlinker
             string key = provider + "-" + Digest(session);
             string path = Path.Combine(directory, key + ".active");
             string turnToken = String.IsNullOrEmpty(turn) ? String.Empty : Digest(turn);
-            using (var gate = new Mutex(false, @"Local\CodexCapsLock.Activity." + key))
+#if PORTABLE
+            string mutexName = "Capslock.Activity." + Digest(path);
+#else
+            string mutexName = @"Local\CodexCapsLock.Activity." + key;
+#endif
+            using (var gate = new Mutex(false, mutexName))
             {
                 try { if (!gate.WaitOne(250)) return; }
                 catch (AbandonedMutexException) { }
