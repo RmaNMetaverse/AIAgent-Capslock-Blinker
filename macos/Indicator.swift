@@ -189,7 +189,7 @@ final class Indicator: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButton else { return }
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
         guard let value = Double(field.stringValue.replacingOccurrences(of: ",", with: ".")),
               (0.5...10).contains(value) else {
             showError("Enter a blink speed from 0.5 to 10 seconds.")

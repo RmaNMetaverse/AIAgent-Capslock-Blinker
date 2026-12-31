@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import uuid
 from pathlib import Path
 
@@ -92,5 +93,13 @@ if __name__ == "__main__":
         verify(fixture, binary, build / "AgentIntegrationTests.exe", build / "MonitorTests.exe")
     finally:
         fixture.resolve().relative_to(build.resolve())
-        shutil.rmtree(fixture)
+        # The Windows runner can briefly hold the recently launched executable open.
+        for attempt in range(10):
+            try:
+                shutil.rmtree(fixture)
+                break
+            except PermissionError:
+                if attempt == 9:
+                    raise
+                time.sleep(0.5)
     print("Native Windows hook lifecycle tests passed.")
