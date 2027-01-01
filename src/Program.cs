@@ -64,6 +64,7 @@ namespace AIAgentCapslockBlinker
     {
         private readonly TurnMonitor monitor;
         private readonly AutomaticAgents automaticAgents;
+        private readonly KeyboardLed keyboardLed = new KeyboardLed();
         private readonly AgentIntegration[] integrations;
         private readonly string executable;
         private readonly Timer timer;
@@ -71,6 +72,7 @@ namespace AIAgentCapslockBlinker
         private readonly ContextMenuStrip menu;
         private readonly ToolStripMenuItem status;
         private readonly ToolStripMenuItem pause;
+        private readonly ToolStripMenuItem physicalLight;
         private readonly ToolStripMenuItem startup;
         private readonly Icon idleIcon = LoadIcon("TrayIdle.ico");
         private readonly Icon activeIcon = LoadIcon("TrayActive.ico");
@@ -78,10 +80,12 @@ namespace AIAgentCapslockBlinker
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private bool blinking;
         private bool pulseOn;
+        private bool lightUnavailable;
         private bool exitRequested;
         private int blinkCycle = BlinkSpeed.Read();
         private long testUntil;
         private long nextToggle;
+        private long nextKeyboardProbe;
 
         internal IndicatorTray(string sessions, string home, string executable)
         {
@@ -95,14 +99,22 @@ namespace AIAgentCapslockBlinker
             menu = new ContextMenuStrip();
             status = new ToolStripMenuItem("Starting monitor...") { Enabled = false };
             pause = new ToolStripMenuItem("Pause blinking") { CheckOnClick = true };
+            physicalLight = new ToolStripMenuItem("Use physical Caps Lock light (this session)") { CheckOnClick = true };
             startup = new ToolStripMenuItem("Start with Windows");
             MigrateStartup();
             pause.CheckedChanged += delegate { if (pause.Checked) testUntil = 0; Tick(); };
+            physicalLight.CheckedChanged += delegate {
+                if (!physicalLight.Checked) keyboardLed.Restore();
+                lightUnavailable = false;
+                nextToggle = clock.ElapsedMilliseconds;
+                nextKeyboardProbe = 0;
+                Tick();
+            };
             startup.Click += ToggleStartup;
             menu.Opening += delegate { UpdateStartupItem(); };
             menu.Items.AddRange(new ToolStripItem[] {
-                status, new ToolStripSeparator(), pause, BuildSpeedMenu(), BuildAgentsMenu(),
-                new ToolStripMenuItem("Test indicator", null, delegate {
+                status, new ToolStripSeparator(), pause, physicalLight, BuildSpeedMenu(), BuildAgentsMenu(),
+                new ToolStripMenuItem("Test tray icon (keyboard if enabled)", null, delegate {
                     testUntil = clock.ElapsedMilliseconds + Math.Max(5000, 2 * blinkCycle);
                     Tick();
                 }), startup, new ToolStripSeparator(),
@@ -127,12 +139,20 @@ namespace AIAgentCapslockBlinker
             {
                 blinking = shouldBlink;
                 pulseOn = false;
+                lightUnavailable = false;
                 nextToggle = now;
+                nextKeyboardProbe = now;
+                if (!blinking) keyboardLed.Restore();
             }
 
             if (blinking && now >= nextToggle)
             {
                 pulseOn = !pulseOn;
+                if (physicalLight.Checked && now >= nextKeyboardProbe)
+                {
+                    lightUnavailable = !keyboardLed.TrySet(pulseOn);
+                    if (lightUnavailable) nextKeyboardProbe = now + 2000;
+                }
                 nextToggle = now + blinkCycle / 2;
             }
             if (exitRequested)
@@ -142,7 +162,8 @@ namespace AIAgentCapslockBlinker
             }
 
             string message;
-            if (testing) message = "Testing activity indicator";
+            if (lightUnavailable) message = "Physical Caps Lock LED unavailable";
+            else if (testing) message = physicalLight.Checked ? "Testing keyboard light and tray icon" : "Testing activity indicator";
             else if (pause.Checked) message = "Blinking paused";
             else if (active > 0) message = active == 1 ? "1 active AI turn" : active + " active AI turns";
             else if (monitor.Unavailable) message = "Codex history unavailable";
@@ -153,7 +174,7 @@ namespace AIAgentCapslockBlinker
                 status.Text = message;
                 tray.Text = AppIdentity.Name + " · " + message;
             }
-            Icon icon = monitor.Unavailable && !blinking ? warningIcon : pulseOn ? activeIcon : idleIcon;
+            Icon icon = lightUnavailable || monitor.Unavailable && !blinking ? warningIcon : pulseOn ? activeIcon : idleIcon;
             if (tray.Icon != icon) tray.Icon = icon;
         }
 
@@ -259,6 +280,7 @@ namespace AIAgentCapslockBlinker
             if (disposing)
             {
                 timer.Dispose();
+                keyboardLed.Dispose();
                 tray.Dispose();
                 idleIcon.Dispose();
                 activeIcon.Dispose();

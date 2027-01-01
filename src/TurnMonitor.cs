@@ -21,6 +21,7 @@ namespace AIAgentCapslockBlinker
             new Dictionary<string, Rollout>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> pending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly object pendingLock = new object();
+        private readonly object disposalLock = new object();
         private readonly Timer timer;
         private FileSystemWatcher watcher;
         private DateTime nextScan;
@@ -165,13 +166,16 @@ namespace AIAgentCapslockBlinker
 
         public void Dispose()
         {
-            disposed = true;
-            using (var stopped = new ManualResetEvent(false))
+            lock (disposalLock)
             {
-                timer.Dispose(stopped);
-                stopped.WaitOne();
+                if (disposed) return;
+                disposed = true;
+                using (var stopped = new ManualResetEvent(false))
+                {
+                    if (timer.Dispose(stopped)) stopped.WaitOne();
+                }
+                if (watcher != null) watcher.Dispose();
             }
-            if (watcher != null) watcher.Dispose();
         }
     }
 

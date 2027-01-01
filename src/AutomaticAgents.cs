@@ -14,6 +14,7 @@ namespace AIAgentCapslockBlinker
         private readonly string executable;
         private readonly AgentDiscovery discovery;
         private readonly Timer timer;
+        private readonly object disposalLock = new object();
         private volatile ConnectionState[] states;
         private volatile bool disposed;
 
@@ -71,11 +72,14 @@ namespace AIAgentCapslockBlinker
 
         public void Dispose()
         {
-            disposed = true;
-            using (var stopped = new ManualResetEvent(false))
+            lock (disposalLock)
             {
-                timer.Dispose(stopped);
-                stopped.WaitOne();
+                if (disposed) return;
+                disposed = true;
+                using (var stopped = new ManualResetEvent(false))
+                {
+                    if (timer.Dispose(stopped)) stopped.WaitOne();
+                }
             }
         }
     }

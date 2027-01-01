@@ -3,8 +3,8 @@ using System.Reflection;
 
 [assembly: AssemblyTitle(AIAgentCapslockBlinker.AppIdentity.Name)]
 [assembly: AssemblyProduct(AIAgentCapslockBlinker.AppIdentity.Name)]
-[assembly: AssemblyDescription("Desktop activity indicator for local AI agents")]
-[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyDescription("Activity indicator for local AI agents with optional keyboard LED control")]
+[assembly: AssemblyVersion("1.0.3.0")]
 
 namespace AIAgentCapslockBlinker
 {

@@ -123,4 +123,4 @@ jobs:
           sha256sum "${packages[@]}" > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" "${packages[@]}" SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "CapsLock Blinker $GITHUB_REF_NAME" \
-            --notes "Windows, macOS (Apple silicon and Intel) and Linux (x64 and ARM64). All packages passed native CI checks. The activity indicator pulses on the desktop so the OS controls the physical Caps Lock light. See the README for installation and for recovering a stuck light after v1.0.0."
+            --notes "Windows, macOS (Apple silicon and Intel) and Linux (x64 and ARM64). All packages passed native CI checks. The activity indicator pulses on the desktop. Windows also offers optional physical Caps Lock LED control for the current session. See the README for installation and for recovering a stuck light after v1.0.0."

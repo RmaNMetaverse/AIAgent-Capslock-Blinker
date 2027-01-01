@@ -1,6 +1,6 @@
 # AIAgent-CapslockBlinker
 
-CapsLock Blinker shows when local AI agents are working on Windows, macOS, and Linux. The desktop indicator pulses during active turns and returns to idle when the last turn ends. The operating system controls the physical Caps Lock key and light.
+CapsLock Blinker shows when local AI agents are working on Windows, macOS, and Linux. The desktop indicator pulses during active turns and returns to idle when the last turn ends. On Windows, you can also opt into driving the physical Caps Lock light for the current session. The utility does not change the Caps Lock typing state.
 
 ## Run it
 
@@ -17,9 +17,10 @@ CapsLock Blinker shows when local AI agents are working on Windows, macOS, and L
 ### Windows
 
 1. Double-click `AIAgent-CapslockBlinker.exe` from File Explorer in your normal Windows session.
-2. Right-click **AIAgent-CapslockBlinker** in the notification area. If it’s tucked away, open the hidden icons menu near the clock. Select **Test indicator** to preview the pulse.
-3. Open **Blink speed** for fast (0.5 seconds), normal (1 second), slow (2 seconds), or a custom 0.5–10 second blink. Each time is one full on-and-off cycle. The tray remembers your choice.
-4. Select **Start with Windows** if you want the tray app to run at sign-in. Use **Exit** to stop it for the current session.
+2. Right-click **AIAgent-CapslockBlinker** in the notification area. If it’s tucked away, open the hidden icons menu near the clock. Select **Test tray icon (keyboard if enabled)** to preview the tray pulse.
+3. To try the keyboard light, select **Use physical Caps Lock light (this session)**, then **Test tray icon (keyboard if enabled)**. This setting starts off on every launch. Some laptop keyboard drivers may accept an LED command without changing the visible light. Turn this option off to return control to Windows.
+4. Open **Blink speed** for fast (0.5 seconds), normal (1 second), slow (2 seconds), or a custom 0.5–10 second blink. Each time is one full on-and-off cycle. The tray remembers your choice.
+5. Select **Start with Windows** if you want the tray app to run at sign-in. Use **Exit** to stop it for the current session.
 
 ### macOS
 
@@ -37,7 +38,7 @@ CapsLock Blinker shows when local AI agents are working on Windows, macOS, and L
 
 ### Recovering the keyboard light after v1.0.0
 
-Quit the old app and replace it with v1.0.1 or later, including the copy launched at sign-in. Restart the computer to reload the keyboard driver, then press Caps Lock twice in a text editor to check whether the built-in light tracks capitalization again. Reconnect an external keyboard if its light is still stuck.
+Quit the old app and replace it with v1.0.1 or later, including the copy launched at sign-in. Restart the computer to reload the keyboard driver, then press Caps Lock twice in a text editor to check whether the built-in light tracks capitalization again. Reconnect an external keyboard if its light is still stuck. If the light is still abnormal after restart, leave physical LED control off while checking the laptop's keyboard and firmware.
 
 On macOS, you can remove the old app’s Input Monitoring permission under **System Settings → Privacy & Security → Input Monitoring**. On Linux, if you installed the previous release’s udev rule, remove `/etc/udev/rules.d/70-capslock-blinker.rules` before restarting. Replace the old app at the same path or update your startup entry to the new location.
 
