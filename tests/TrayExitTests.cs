@@ -19,11 +19,12 @@ namespace AIAgentCapslockBlinker
                     Path.Combine(home, "AIAgent-CapslockBlinker.exe")))
                 using (var timer = new Timer { Interval = 300 })
                 {
+                    var light = (ToolStripMenuItem)Field(context, "physicalLight");
+                    if (!light.Checked) throw new Exception("Physical LED should start enabled.");
+                    light.Checked = false;
                     timer.Tick += delegate {
                         timer.Stop();
                         var menu = (ContextMenuStrip)Field(context, "menu");
-                        var light = (ToolStripMenuItem)Field(context, "physicalLight");
-                        if (light.Checked) throw new Exception("Physical LED should start disabled.");
                         Find(menu, "Test tray icon (keyboard if enabled)").PerformClick();
                         if (!(bool)Field(context, "blinking") || !(bool)Field(context, "pulseOn"))
                             throw new Exception("The tray test did not start blinking.");

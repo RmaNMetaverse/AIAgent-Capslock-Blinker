@@ -5,6 +5,12 @@ using Microsoft.Win32.SafeHandles;
 
 namespace AIAgentCapslockBlinker
 {
+    internal interface IKeyboardIndicatorDevice : IDisposable
+    {
+        bool TryRead(out ushort flags);
+        bool TryWrite(ushort flags);
+    }
+
     internal sealed class KeyboardLed : IDisposable
     {
         private static readonly Guid KeyboardInterface = new Guid("884b96c3-56ef-11d1-bc8c-00a0c91405dd");
@@ -16,87 +22,96 @@ namespace AIAgentCapslockBlinker
         private const uint OpenExisting = 3;
         private const uint BufferTooSmall = 0x1A;
         private static readonly int IndicatorSize = Marshal.SizeOf(typeof(Indicators));
-        private SafeFileHandle keyboard;
-        private bool originalLogicalState;
-        private bool originalLedState;
+        private readonly Func<IEnumerable<string>> presentKeyboards;
+        private readonly Func<string, IKeyboardIndicatorDevice> openDevice;
+        private readonly Func<bool> logicalCapsLock;
+        private readonly Dictionary<string, TrackedDevice> devices =
+            new Dictionary<string, TrackedDevice>(StringComparer.OrdinalIgnoreCase);
+
+        internal KeyboardLed() : this(PresentKeyboards, OpenDevice, delegate { return LogicalCapsLock; }) { }
+
+        internal KeyboardLed(Func<IEnumerable<string>> presentKeyboards,
+            Func<string, IKeyboardIndicatorDevice> openDevice, Func<bool> logicalCapsLock)
+        {
+            this.presentKeyboards = presentKeyboards;
+            this.openDevice = openDevice;
+            this.logicalCapsLock = logicalCapsLock;
+        }
 
         internal bool TrySet(bool on)
         {
-            if (keyboard == null) return OpenAndSet(on);
-            if (WriteCapsIndicator(keyboard, on)) return true;
-            Restore();
-            return false;
-        }
+            var present = new HashSet<string>(presentKeyboards(), StringComparer.OrdinalIgnoreCase);
+            var removed = new List<string>();
+            foreach (var pair in devices)
+                if (!present.Contains(pair.Key)) removed.Add(pair.Key);
+            foreach (string path in removed) Remove(path);
 
-        private bool OpenAndSet(bool on)
-        {
-            foreach (string path in PresentKeyboards())
+            bool anySet = false;
+            foreach (string path in present)
             {
-                SafeFileHandle candidate = CreateFile(path, 0, ShareReadWriteDelete, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
-                if (!candidate.IsInvalid)
+                TrackedDevice tracked;
+                if (devices.TryGetValue(path, out tracked))
                 {
-                    Indicators before;
-                    if (TryRead(candidate, out before))
-                    {
-                        bool logical = LogicalCapsLock;
-                        if (TryWrite(candidate, WithCapsIndicator(before, on)))
-                        {
-                            keyboard = candidate;
-                            originalLogicalState = logical;
-                            originalLedState = (before.Flags & CapsIndicator) != 0;
-                            return true;
-                        }
-                    }
+                    if (WriteCapsIndicator(tracked.Device, on)) anySet = true;
+                    else Remove(path);
+                    continue;
                 }
-                candidate.Dispose();
+
+                IKeyboardIndicatorDevice candidate = openDevice(path);
+                if (candidate == null) continue;
+                ushort before;
+                if (candidate.TryRead(out before) && WriteCapsIndicator(candidate, on))
+                {
+                    devices.Add(path, new TrackedDevice(candidate, logicalCapsLock(),
+                        (before & CapsIndicator) != 0));
+                    anySet = true;
+                }
+                else candidate.Dispose();
             }
-            return false;
+            return anySet;
         }
 
         internal void Restore()
         {
-            if (keyboard == null) return;
+            foreach (string path in new List<string>(devices.Keys)) Remove(path);
+        }
+
+        private void Remove(string path)
+        {
+            TrackedDevice tracked = devices[path];
             try
             {
-                bool logical = LogicalCapsLock;
-                WriteCapsIndicator(keyboard, logical != originalLogicalState ? logical : originalLedState);
+                bool logical = logicalCapsLock();
+                WriteCapsIndicator(tracked.Device,
+                    logical != tracked.OriginalLogicalState ? logical : tracked.OriginalLedState);
             }
             finally
             {
-                keyboard.Dispose();
-                keyboard = null;
+                tracked.Device.Dispose();
+                devices.Remove(path);
             }
         }
 
-        private static bool WriteCapsIndicator(SafeFileHandle device, bool on)
+        private static bool WriteCapsIndicator(IKeyboardIndicatorDevice device, bool on)
         {
-            Indicators current;
-            if (!TryRead(device, out current)) return false;
-            Indicators desired = WithCapsIndicator(current, on);
-            return current.Flags == desired.Flags || TryWrite(device, desired);
-        }
-
-        private static Indicators WithCapsIndicator(Indicators indicators, bool on)
-        {
-            indicators.Flags = (ushort)((indicators.Flags & ~CapsIndicator) | (on ? CapsIndicator : 0));
-            return indicators;
-        }
-
-        private static bool TryRead(SafeFileHandle device, out Indicators indicators)
-        {
-            int returned;
-            return QueryDevice(device, QueryIndicators, IntPtr.Zero, 0, out indicators, IndicatorSize,
-                out returned, IntPtr.Zero) && returned >= IndicatorSize;
-        }
-
-        private static bool TryWrite(SafeFileHandle device, Indicators indicators)
-        {
-            int returned;
-            return SetDevice(device, SetIndicators, ref indicators, IndicatorSize, IntPtr.Zero, 0,
-                out returned, IntPtr.Zero);
+            ushort current;
+            if (!device.TryRead(out current)) return false;
+            ushort desired = (ushort)((current & ~CapsIndicator) | (on ? CapsIndicator : 0));
+            return current == desired || device.TryWrite(desired);
         }
 
         internal static bool LogicalCapsLock { get { return (GetKeyState(CapsVirtualKey) & 1) != 0; } }
+
+        private static IKeyboardIndicatorDevice OpenDevice(string path)
+        {
+            SafeFileHandle handle = CreateFile(path, 0, ShareReadWriteDelete, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+            if (handle.IsInvalid)
+            {
+                handle.Dispose();
+                return null;
+            }
+            return new NativeDevice(handle);
+        }
 
         private static IEnumerable<string> PresentKeyboards()
         {
@@ -110,21 +125,59 @@ namespace AIAgentCapslockBlinker
                 if (result == BufferTooSmall) continue;
                 if (result != 0) return new string[0];
 
-                var builtIn = new List<string>();
-                var others = new List<string>();
+                var keyboards = new List<string>();
                 foreach (string path in new string(buffer).Split(new[] { '\0' }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (path.StartsWith(@"\\?\ACPI#", StringComparison.OrdinalIgnoreCase)) builtIn.Add(path);
-                    else if (path.IndexOf("ConvertedDevice", StringComparison.OrdinalIgnoreCase) < 0) others.Add(path);
-                }
-                // Prefer the laptop's internal keyboard when Windows lists an ACPI keyboard interface.
-                builtIn.AddRange(others);
-                return builtIn;
+                    if (path.IndexOf("ConvertedDevice", StringComparison.OrdinalIgnoreCase) < 0)
+                        keyboards.Add(path);
+                return keyboards;
             }
             return new string[0];
         }
 
         public void Dispose() { Restore(); }
+
+        private sealed class TrackedDevice
+        {
+            internal readonly IKeyboardIndicatorDevice Device;
+            internal readonly bool OriginalLogicalState;
+            internal readonly bool OriginalLedState;
+
+            internal TrackedDevice(IKeyboardIndicatorDevice device, bool logical, bool led)
+            {
+                Device = device;
+                OriginalLogicalState = logical;
+                OriginalLedState = led;
+            }
+        }
+
+        private sealed class NativeDevice : IKeyboardIndicatorDevice
+        {
+            private readonly SafeFileHandle handle;
+            private ushort unit;
+
+            internal NativeDevice(SafeFileHandle handle) { this.handle = handle; }
+
+            public bool TryRead(out ushort flags)
+            {
+                Indicators indicators;
+                int returned;
+                bool read = QueryDevice(handle, QueryIndicators, IntPtr.Zero, 0, out indicators,
+                    IndicatorSize, out returned, IntPtr.Zero) && returned >= IndicatorSize;
+                flags = read ? indicators.Flags : (ushort)0;
+                if (read) unit = indicators.Unit;
+                return read;
+            }
+
+            public bool TryWrite(ushort flags)
+            {
+                var indicators = new Indicators { Unit = unit, Flags = flags };
+                int returned;
+                return SetDevice(handle, SetIndicators, ref indicators, IndicatorSize, IntPtr.Zero, 0,
+                    out returned, IntPtr.Zero);
+            }
+
+            public void Dispose() { handle.Dispose(); }
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct Indicators

@@ -1,6 +1,6 @@
 # AIAgent-CapslockBlinker
 
-CapsLock Blinker shows when local AI agents are working on Windows, macOS, and Linux. The desktop indicator pulses during active turns and returns to idle when the last turn ends. On Windows, you can also opt into driving the physical Caps Lock light for the current session. The utility does not change the Caps Lock typing state.
+CapsLock Blinker shows when local AI agents are working on Windows, macOS, and Linux. The desktop indicator pulses during active turns and returns to idle when the last turn ends. On Windows, the physical Caps Lock light is enabled by default for the current session. The utility does not change the Caps Lock typing state.
 
 ## Run it
 
@@ -17,8 +17,8 @@ CapsLock Blinker shows when local AI agents are working on Windows, macOS, and L
 ### Windows
 
 1. Double-click `AIAgent-CapslockBlinker.exe` from File Explorer in your normal Windows session.
-2. Right-click **AIAgent-CapslockBlinker** in the notification area. If it’s tucked away, open the hidden icons menu near the clock. Select **Test tray icon (keyboard if enabled)** to preview the tray pulse.
-3. To try the keyboard light, select **Use physical Caps Lock light (this session)**, then **Test tray icon (keyboard if enabled)**. This setting starts off on every launch. Some laptop keyboard drivers may accept an LED command without changing the visible light. Turn this option off to return control to Windows.
+2. Right-click **AIAgent-CapslockBlinker** in the notification area. If it’s tucked away, open the hidden icons menu near the clock.
+3. Select **Test tray icon (keyboard if enabled)** to preview the keyboard light. **Use physical Caps Lock light (this session)** starts checked on every launch. The app pulses every connected keyboard whose Caps Lock light accepts Windows indicator commands, including external keyboards connected during a pulse. Some keyboard drivers may accept a command without changing the visible light. Turn this option off to return control to Windows.
 4. Open **Blink speed** for fast (0.5 seconds), normal (1 second), slow (2 seconds), or a custom 0.5–10 second blink. Each time is one full on-and-off cycle. The tray remembers your choice.
 5. Select **Start with Windows** if you want the tray app to run at sign-in. Use **Exit** to stop it for the current session.
 

@@ -6,7 +6,7 @@ New-Item -ItemType Directory -Force -Path $Output | Out-Null
 
 $Compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $Sources = (Get-ChildItem -LiteralPath (Join-Path $Root 'src') -Filter '*.cs').FullName
-foreach ($Test in 'AgentIntegrationTests', 'MonitorTests') {
+foreach ($Test in 'AgentIntegrationTests', 'MonitorTests', 'KeyboardLedTests') {
     & $Compiler /nologo /target:exe /warnaserror+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
         /reference:System.Web.Extensions.dll "/main:AIAgentCapslockBlinker.$Test" `
         "/out:$Output\$Test.exe" $Sources "$Root\tests\$Test.cs"
@@ -33,6 +33,8 @@ if ($TrayProcess.ExitCode) { throw 'Tray Exit test failed.' }
 
 & "$Output\MonitorTests.exe"
 if ($LASTEXITCODE) { throw 'Monitor tests failed.' }
+& "$Output\KeyboardLedTests.exe"
+if ($LASTEXITCODE) { throw 'Keyboard LED tests failed.' }
 foreach ($Test in 'TestAgentHooks', 'TestHistoryIndex') {
     & python "$Root\tests\$Test.py"
     if ($LASTEXITCODE) { throw "$Test failed." }

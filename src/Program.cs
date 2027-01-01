@@ -99,7 +99,8 @@ namespace AIAgentCapslockBlinker
             menu = new ContextMenuStrip();
             status = new ToolStripMenuItem("Starting monitor...") { Enabled = false };
             pause = new ToolStripMenuItem("Pause blinking") { CheckOnClick = true };
-            physicalLight = new ToolStripMenuItem("Use physical Caps Lock light (this session)") { CheckOnClick = true };
+            physicalLight = new ToolStripMenuItem("Use physical Caps Lock light (this session)")
+                { CheckOnClick = true, Checked = true };
             startup = new ToolStripMenuItem("Start with Windows");
             MigrateStartup();
             pause.CheckedChanged += delegate { if (pause.Checked) testUntil = 0; Tick(); };
