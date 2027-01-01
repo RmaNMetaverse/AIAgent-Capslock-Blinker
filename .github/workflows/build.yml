@@ -6,6 +6,8 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -96,7 +98,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: (github.event_name == 'push' || github.event_name == 'release') && startsWith(github.ref, 'refs/tags/v')
     needs: [windows, unix]
     runs-on: ubuntu-24.04
     permissions:
@@ -121,6 +123,11 @@ jobs:
             AIAgent-CapslockBlinker-Linux-arm64.tar.gz
           )
           sha256sum "${packages[@]}" > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" "${packages[@]}" SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "CapsLock Blinker $GITHUB_REF_NAME" \
-            --notes "Windows, macOS (Apple silicon and Intel) and Linux (x64 and ARM64). All packages passed native CI checks. The activity indicator pulses on the desktop. On Windows, physical Caps Lock LED control starts enabled for the current session and can be turned off in the tray menu. This version pulses supported connected keyboards and detects keyboards connected during a pulse. See the README for installation and for recovering a stuck light after v1.0.0."
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${packages[@]}" SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${packages[@]}" SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --title "CapsLock Blinker $GITHUB_REF_NAME" \
+              --notes "Windows, macOS (Apple silicon and Intel) and Linux (x64 and ARM64). All packages passed native CI checks. The activity indicator pulses on the desktop. On Windows, physical Caps Lock LED control starts enabled for the current session and can be turned off in the tray menu. This version pulses supported connected keyboards and detects keyboards connected during a pulse. See the README for installation and for recovering a stuck light after v1.0.0."
+          fi
